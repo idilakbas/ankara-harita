@@ -1,0 +1,527 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Ankara İnteraktif Keşif Haritası</title>
+
+  <!-- Leaflet CSS -->
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
+
+  <style>
+    :root {
+      --bg: #FAF8F5;
+      --panel: #FFFFFF;
+      --surface: #F3F0EA;
+      --border: #E4DDD3;
+      --primary: #2B4237;     /* Adaçayı / koyu yeşil */
+      --accent: #D96B4F;      /* Sıcak mercan */
+      --text-main: #24211E;
+      --text-muted: #706A61;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      font-family: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, sans-serif;
+      background: var(--bg);
+      color: var(--text-main);
+      height: 100vh;
+      display: flex;
+      overflow: hidden;
+    }
+
+    /* Sol Panel */
+    .sidebar {
+      width: 360px;
+      min-width: 320px;
+      height: 100vh;
+      background: var(--panel);
+      border-right: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      z-index: 1000;
+      box-shadow: 4px 0 24px -18px rgba(0, 0, 0, 0.2);
+    }
+
+    .sidebar-header {
+      padding: 20px 18px 14px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .eyebrow {
+      font-size: 0.68rem;
+      font-weight: 700;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+      color: var(--accent);
+      margin-bottom: 4px;
+    }
+
+    h1 {
+      font-size: 1.32rem;
+      font-weight: 700;
+      color: var(--primary);
+      margin-bottom: 4px;
+    }
+
+    .subtitle {
+      font-size: 0.82rem;
+      color: var(--text-muted);
+      margin-bottom: 14px;
+    }
+
+    .filters {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-bottom: 12px;
+    }
+
+    .filter-btn {
+      padding: 6px 11px;
+      border-radius: 99px;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--text-main);
+      font-size: 0.76rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.18s ease;
+    }
+
+    .filter-btn:hover {
+      border-color: var(--primary);
+    }
+
+    .filter-btn.active {
+      background: var(--primary);
+      color: #FFFFFF;
+      border-color: var(--primary);
+    }
+
+    .near-btn {
+      width: 100%;
+      padding: 10px 12px;
+      border-radius: 10px;
+      border: none;
+      background: var(--accent);
+      color: #FFFFFF;
+      font-size: 0.82rem;
+      font-weight: 700;
+      cursor: pointer;
+      transition: opacity 0.18s ease;
+    }
+
+    .near-btn:hover {
+      opacity: 0.9;
+    }
+
+    .status-text {
+      font-size: 0.74rem;
+      color: var(--text-muted);
+      margin-top: 8px;
+      min-height: 16px;
+    }
+
+    .place-list {
+      flex: 1;
+      overflow-y: auto;
+      padding: 12px 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .place-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 12px 14px;
+      cursor: pointer;
+      transition: all 0.18s ease;
+    }
+
+    .place-card:hover {
+      border-color: var(--primary);
+      background: #FFFFFF;
+      transform: translateY(-1px);
+    }
+
+    .place-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      margin-bottom: 4px;
+    }
+
+    .place-name {
+      font-size: 0.9rem;
+      font-weight: 700;
+      color: var(--text-main);
+    }
+
+    .place-cat {
+      font-size: 0.68rem;
+      font-weight: 700;
+      color: var(--primary);
+      background: #E5ECE8;
+      padding: 2px 8px;
+      border-radius: 99px;
+      white-space: nowrap;
+    }
+
+    .place-desc {
+      font-size: 0.78rem;
+      color: var(--text-muted);
+      line-height: 1.4;
+    }
+
+    .place-dist {
+      margin-top: 6px;
+      font-size: 0.72rem;
+      font-weight: 700;
+      color: var(--accent);
+    }
+
+    /* Harita Alanı */
+    #map {
+      flex: 1;
+      height: 100vh;
+      filter: grayscale(20%) brightness(1.02) contrast(0.95);
+    }
+
+    /* Özel Popup Tasarımı */
+    .leaflet-popup-content-wrapper {
+      border-radius: 14px;
+      font-family: "Plus Jakarta Sans", sans-serif;
+    }
+
+    .popup-title {
+      font-size: 0.95rem;
+      font-weight: 700;
+      color: var(--primary);
+      margin-bottom: 4px;
+    }
+
+    .popup-desc {
+      font-size: 0.8rem;
+      color: var(--text-muted);
+      line-height: 1.4;
+      margin-bottom: 6px;
+    }
+
+    .popup-tag {
+      display: inline-block;
+      font-size: 0.7rem;
+      font-weight: 700;
+      color: var(--accent);
+      background: #FCECE8;
+      padding: 2px 8px;
+      border-radius: 99px;
+    }
+
+    /* Mobil Uyum */
+    @media (max-width: 768px) {
+      body {
+        flex-direction: column;
+      }
+      #map {
+        height: 55vh;
+        width: 100%;
+        order: 1;
+      }
+      .sidebar {
+        width: 100%;
+        min-width: 0;
+        height: 45vh;
+        order: 2;
+        border-right: none;
+        border-top: 1px solid var(--border);
+      }
+    }
+  </style>
+</head>
+<body>
+  <aside class="sidebar">
+    <div class="sidebar-header">
+      <div class="eyebrow">İnteraktif Harita</div>
+      <h1>Ankara Keşif</h1>
+      <p class="subtitle">Kategoriye göre filtrele, listeye tıklayıp haritada uç.</p>
+
+      <div class="filters" id="filters">
+        <button class="filter-btn active" data-cat="Tümü">Tümü</button>
+        <button class="filter-btn" data-cat="Park & Doğa">Park & Doğa</button>
+        <button class="filter-btn" data-cat="Kampüs & Çalışma">Kampüs & Çalışma</button>
+        <button class="filter-btn" data-cat="Kültür & Kafe">Kültür & Kafe</button>
+        <button class="filter-btn" data-cat="Bar & Club">Bar & Club</button>
+      </div>
+
+      <button class="near-btn" id="near-btn">📍 Bana En Yakın Yeri Bul</button>
+      <div class="status-text" id="status-text"></div>
+    </div>
+
+    <div class="place-list" id="place-list"></div>
+  </aside>
+
+  <main id="map"></main>
+
+  <!-- Leaflet JS -->
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script>
+    // Mekan Verisi (Koordinatlar: [enlem, boylam])
+    const PLACES = [
+      {
+        name: "ODTÜ Kampüsü & Devrim",
+        cat: "Kampüs & Çalışma",
+        lat: 39.8914,
+        lng: 32.7836,
+        desc: "Çarşı'dan kahve, çimlerde mola ya da kütüphanede derin çalışma."
+      },
+      {
+        name: "100. Yıl Mahallesi",
+        cat: "Kampüs & Çalışma",
+        lat: 39.9036,
+        lng: 32.8012,
+        desc: "Rahat publar, samimi kafeler ve mahalle havası."
+      },
+      {
+        name: "Seğmenler Parkı",
+        cat: "Park & Doğa",
+        lat: 39.8986,
+        lng: 32.8608,
+        desc: "Temiz hava, çimler ve günü sıfırlamak için en keyifli yeşil alan."
+      },
+      {
+        name: "Kuğulu Park",
+        cat: "Park & Doğa",
+        lat: 39.9016,
+        lng: 32.8602,
+        desc: "Tunalı yürüyüşü öncesi klasik ama huzurlu kısa mola noktası."
+      },
+      {
+        name: "Eymir Gölü",
+        cat: "Park & Doğa",
+        lat: 39.8256,
+        lng: 32.8300,
+        desc: "Yürüyüş, koşu ve bisiklet için şehirden kaçış rotası."
+      },
+      {
+        name: "Botanik Park",
+        cat: "Park & Doğa",
+        lat: 39.8878,
+        lng: 32.8559,
+        desc: "Atakule altında tempolu yürüyüş ve manzara."
+      },
+      {
+        name: "CSO Ada Ankara",
+        cat: "Kültür & Kafe",
+        lat: 39.9369,
+        lng: 32.8453,
+        desc: "Konser, sergi ve ferah mimari atmosfer."
+      },
+      {
+        name: "CerModern",
+        cat: "Kültür & Kafe",
+        lat: 39.9347,
+        lng: 32.8439,
+        desc: "Çağdaş sanat sergileri ve bahçesinde keyifli kahve molası."
+      },
+      {
+        name: "Bahçelievler (7. Cadde)",
+        cat: "Kültür & Kafe",
+        lat: 39.9218,
+        lng: 32.8213,
+        desc: "Çalışmaya uygun sakin kafeler ve akşam yürüyüşü."
+      },
+      {
+        name: "Kıtır",
+        cat: "Bar & Club",
+        lat: 39.9041,
+        lng: 32.8604,
+        desc: "Tunalı klasiği; arkadaşlarla buluşma ve gece öncesi ısınma."
+      },
+      {
+        name: "IF Performance Hall",
+        cat: "Bar & Club",
+        lat: 39.9059,
+        lng: 32.8588,
+        desc: "Canlı konserler ve yüksek enerjili parti geceleri."
+      },
+      {
+        name: "Kite",
+        cat: "Bar & Club",
+        lat: 39.9073,
+        lng: 32.8576,
+        desc: "Elektronik müzik ve geç saatlere kadar dans."
+      },
+      {
+        name: "Pixel",
+        cat: "Bar & Club",
+        lat: 39.9052,
+        lng: 32.8581,
+        desc: "Gece hayatında ritmi yüksek tutmak isteyenler için kulüp rotası."
+      }
+    ];
+
+    // Haritayı başlat (Ankara merkez)
+    const map = L.map("map").setView([39.905, 32.835], 12);
+
+    // Ücretsiz ve API anahtarsız altlık harita (OpenStreetMap)
+    L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
+      attribution: "&copy; OpenStreetMap contributors",
+      maxZoom: 19
+    }).addTo(map);
+
+    const markersLayer = L.layerGroup().addTo(map);
+    let userMarker = null;
+    let userCoords = null;
+    let activeCategory = "Tümü";
+    const markerMap = {};
+
+    // İki koordinat arası kuş uçuşu mesafe (Haversine, km)
+    function calcDistanceKm(lat1, lon1, lat2, lon2) {
+      const R = 6371;
+      const dLat = (lat2 - lat1) * Math.PI / 180;
+      const dLon = (lon2 - lon1) * Math.PI / 180;
+      const a =
+        Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+        Math.cos(lat1 * Math.PI / 180) * Math.cos(lat2 * Math.PI / 180) *
+        Math.sin(dLon / 2) * Math.sin(dLon / 2);
+      const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+      return R * c;
+    }
+
+    function render() {
+      markersLayer.clearLayers();
+      const listEl = document.getElementById("place-list");
+      listEl.innerHTML = "";
+
+      let filtered = activeCategory === "Tümü"
+        ? [...PLACES]
+        : PLACES.filter(p => p.cat === activeCategory);
+
+      // Konum varsa mesafeye göre sırala
+      if (userCoords) {
+        filtered.forEach(p => {
+          p.distance = calcDistanceKm(userCoords.lat, userCoords.lng, p.lat, p.lng);
+        });
+        filtered.sort((a, b) => a.distance - b.distance);
+      }
+
+      filtered.forEach(place => {
+        // Harita pini
+        const marker = L.circleMarker([place.lat, place.lng], {
+          radius: 9,
+          fillColor: place.cat === "Bar & Club" ? "#D96B4F" : "#2B4237",
+          color: "#FFFFFF",
+          weight: 2,
+          opacity: 1,
+          fillOpacity: 0.92
+        }).addTo(markersLayer);
+
+        const distHtml = userCoords
+          ? `<div class="place-dist">📍 ~${place.distance.toFixed(1)} km uzakta</div>`
+          : "";
+
+        marker.bindPopup(`
+          <div class="popup-title">${place.name}</div>
+          <div class="popup-desc">${place.desc}</div>
+          <span class="popup-tag">${place.cat}</span>
+        `);
+
+        markerMap[place.name] = marker;
+
+        // Sol liste kartı
+        const card = document.createElement("div");
+        card.className = "place-card";
+        card.innerHTML = `
+          <div class="place-top">
+            <span class="place-name">${place.name}</span>
+            <span class="place-cat">${place.cat}</span>
+          </div>
+          <div class="place-desc">${place.desc}</div>
+          ${distHtml}
+        `;
+
+        card.addEventListener("click", () => {
+          map.flyTo([place.lat, place.lng], 15, { duration: 0.8 });
+          marker.openPopup();
+        });
+
+        listEl.appendChild(card);
+      });
+    }
+
+    // Kategori filtre butonları
+    document.querySelectorAll(".filter-btn").forEach(btn => {
+      btn.addEventListener("click", () => {
+        document.querySelectorAll(".filter-btn").forEach(b => b.classList.remove("active"));
+        btn.classList.add("active");
+        activeCategory = btn.dataset.cat;
+        render();
+      });
+    });
+
+    // Bana En Yakın Yeri Bul (GPS)
+    document.getElementById("near-btn").addEventListener("click", () => {
+      const status = document.getElementById("status-text");
+      if (!navigator.geolocation) {
+        status.textContent = "Tarayıcın konum özelliğini desteklemiyor.";
+        return;
+      }
+
+      status.textContent = "Konumun alınıyor...";
+      navigator.geolocation.getCurrentPosition(
+        pos => {
+          userCoords = {
+            lat: pos.coords.latitude,
+            lng: pos.coords.longitude
+          };
+
+          if (userMarker) map.removeLayer(userMarker);
+          userMarker = L.circleMarker([userCoords.lat, userCoords.lng], {
+            radius: 10,
+            fillColor: "#2563EB",
+            color: "#FFFFFF",
+            weight: 3,
+            fillOpacity: 1
+          }).addTo(map).bindPopup("<strong>Buradasın!</strong>");
+
+          status.textContent = "Liste sana en yakından uzağa sıralandı.";
+          render();
+
+          // En yakın mekanı bul ve odaklan
+          let closest = null;
+          let minDist = Infinity;
+          PLACES.forEach(p => {
+            const d = calcDistanceKm(userCoords.lat, userCoords.lng, p.lat, p.lng);
+            if (d < minDist) {
+              minDist = d;
+              closest = p;
+            }
+          });
+
+          if (closest) {
+            map.flyTo([closest.lat, closest.lng], 14, { duration: 0.9 });
+            if (markerMap[closest.name]) markerMap[closest.name].openPopup();
+          }
+        },
+        () => {
+          status.textContent = "Konum izni verilmedi veya alınamadı.";
+        }
+      );
+    });
+
+    render();
+  </script>
+</body>
+</html>
